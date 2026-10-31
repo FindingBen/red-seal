@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getMe, getStudents, getWallet } from '../service/account_api.js'
+import { getMe, getStudents, getWallet, updateStudentPrice } from '../service/account_api.js'
 import { getBookedClasses, getClasses } from '../service/class_api.js'
 import AccountMenu from '../components/AccountMenu.jsx'
 import InvitationModal from '../components/InvitationModal.jsx'
@@ -59,6 +59,17 @@ function getStudentInitials(name) {
     .join('')
 }
 
+function formatStudentPrice(price) {
+  if (price === null || price === undefined || price === '') return 'Price not set'
+  const amount = Number(price)
+  if (!Number.isFinite(amount)) return 'Price not set'
+
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: 'EUR',
+  }).format(amount)
+}
+
 function getPaginationPages(totalPages, currentPage) {
   if (totalPages <= 5) return Array.from({ length: totalPages }, (_, index) => index + 1)
   if (currentPage <= 3) return [1, 2, 3, 4, 'ellipsis', totalPages]
@@ -79,6 +90,10 @@ function Dashboard() {
   const [students, setStudents] = useState([])
   const [studentsError, setStudentsError] = useState('')
   const [isLoadingStudents, setIsLoadingStudents] = useState(true)
+  const [editingStudentKey, setEditingStudentKey] = useState(null)
+  const [studentPriceDraft, setStudentPriceDraft] = useState('')
+  const [studentPriceError, setStudentPriceError] = useState('')
+  const [savingStudentKey, setSavingStudentKey] = useState(null)
   const [isInvitationModalOpen, setIsInvitationModalOpen] = useState(false)
   const [isTutor, setIsTutor] = useState(false)
   const [availableClasses, setAvailableClasses] = useState(null)
@@ -187,6 +202,34 @@ function Dashboard() {
 
   const closePaymentResult = () => {
     navigate(location.pathname, { replace: true, state: null })
+  }
+
+  async function saveStudentPrice(studentId, studentKey) {
+    if (!studentId) {
+      setStudentPriceError('This student does not have an account ID, so the price cannot be updated.')
+      return
+    }
+
+    const price = Number(studentPriceDraft)
+    if (!Number.isFinite(price) || price < 0) {
+      setStudentPriceError('Enter a valid price of 0 EUR or more.')
+      return
+    }
+
+    setStudentPriceError('')
+    setSavingStudentKey(studentKey)
+    try {
+      await updateStudentPrice(studentId, price)
+      setStudents((currentStudents) => currentStudents.map((student, index) => {
+        const key = student.account_id || student.id || student.student_id || student.email || `${getStudentName(student, index)}-${index}`
+        return key === studentKey ? { ...student, price_per_class: price } : student
+      }))
+      setEditingStudentKey(null)
+    } catch (error) {
+      setStudentPriceError(getScheduleErrorMessage(error))
+    } finally {
+      setSavingStudentKey(null)
+    }
   }
 
   const totalClassPages = Math.ceil(classes.length / CLASSES_PER_PAGE)
@@ -399,6 +442,7 @@ function Dashboard() {
                     {students.map((student, index) => {
                       const name = getStudentName(student, index)
                       const initials = getStudentInitials(name)
+                      const studentId = student.account_id || student.id || student.student_id
                       const avatarColors = [
                         'bg-[#e8f0fe] text-[#3159a8]',
                         'bg-[#f3e8ff] text-[#7139a5]',
@@ -413,12 +457,78 @@ function Dashboard() {
                             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${avatarColors[index % avatarColors.length]}`} aria-hidden="true">
                               {initials}
                             </span>
-                            <span className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <span className="block truncate text-sm font-semibold text-[#202124]">{name}</span>
                               {student.email && name !== student.email && (
                                 <span className="mt-1 block truncate text-sm text-[#5f6368]">{student.email}</span>
                               )}
-                            </span>
+                              {editingStudentKey === key ? (
+                                <form
+                                  className="mt-3"
+                                  onSubmit={(event) => {
+                                    event.preventDefault()
+                                    saveStudentPrice(studentId, key)
+                                  }}
+                                >
+                                  <label htmlFor={`student-price-${key}`} className="mb-1 block text-xs font-semibold text-[#5c5c99]">Price per class (EUR)</label>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <div className="relative min-w-0 flex-1">
+                                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-[#77779f]">€</span>
+                                      <input
+                                        id={`student-price-${key}`}
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        required
+                                        value={studentPriceDraft}
+                                        onChange={(event) => {
+                                          setStudentPriceDraft(event.target.value)
+                                          setStudentPriceError('')
+                                        }}
+                                        className="w-full rounded-md border border-[#dadaed] py-2 pl-7 pr-3 text-sm text-[#292966] outline-none focus:border-[#5c5c99] focus:ring-2 focus:ring-[#ccccff]/50"
+                                      />
+                                    </div>
+                                    <button
+                                      type="submit"
+                                      disabled={savingStudentKey === key}
+                                      className="rounded-md bg-[#292966] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#5c5c99] disabled:cursor-wait disabled:opacity-60"
+                                    >
+                                      {savingStudentKey === key ? 'Saving...' : 'Save'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={savingStudentKey === key}
+                                      onClick={() => {
+                                        setEditingStudentKey(null)
+                                        setStudentPriceError('')
+                                      }}
+                                      className="rounded-md border border-[#dadaed] px-3 py-2 text-xs font-semibold text-[#5c5c99] transition hover:bg-[#eeeeff] disabled:opacity-60"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                  {studentPriceError && (
+                                    <p role="alert" className="mt-2 text-xs text-red-700">{studentPriceError}</p>
+                                  )}
+                                </form>
+                              ) : (
+                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                  <span className="text-sm font-medium text-[#5f6368]">{formatStudentPrice(student.price_per_class)} per class</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingStudentKey(key)
+                                      setStudentPriceDraft(student.price_per_class ?? '')
+                                      setStudentPriceError('')
+                                    }}
+                                    aria-label={`Edit price for ${name}`}
+                                    className="text-xs font-semibold text-[#5c5c99] underline decoration-[#dadaed] underline-offset-2 transition hover:text-[#292966]"
+                                  >
+                                    Edit price
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </li>
                       )

@@ -7,6 +7,7 @@ import RegistrationPage from './pages/RegistrationPage.jsx'
 import LessonsTimetable from './pages/LessonsTimetable.jsx'
 import PaymentPage from './pages/PaymentPage.jsx'
 import PaymentReturnPage from './pages/PaymentReturnPage.jsx'
+import StripeCancelPage from './pages/StripeCancelPage.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 
 
@@ -18,6 +19,7 @@ function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register/:token" element={<RegistrationPage />} />
+      <Route path="/stripe_cancel" element={<StripeCancelPage />} />
       <Route
         path="/payment"
         element={

@@ -19,6 +19,14 @@ export async function getStudents(){
     return response.data
 }
 
+export async function updateStudentPrice(studentId, pricePerClass){
+    const response = await axiosInstance.patch(STUDENTS, {
+        student_id: studentId,
+        price_per_class: pricePerClass,
+    })
+    return response.data
+}
+
 export async function getMe(){
     const response = await axiosInstance.get(ME)
     return response.data
