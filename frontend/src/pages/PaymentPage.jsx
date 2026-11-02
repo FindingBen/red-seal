@@ -3,13 +3,6 @@ import { Link } from 'react-router-dom'
 import PaymentResultModal from '../components/PaymentResultModal.jsx'
 import { createCheckoutSession, getPackages } from '../service/payment_api.js'
 
-function formatPrice(price, currency) {
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency,
-  }).format(Number(price))
-}
-
 function PaymentPage() {
   const [packages, setPackages] = useState([])
   const [isLoadingPackages, setIsLoadingPackages] = useState(true)
@@ -91,7 +84,7 @@ function PaymentPage() {
       <section className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#aaa8d0]">Keep your momentum</p>
-          <h1 className="mt-3 font-serif text-4xl font-semibold sm:text-5xl">Choose your class package</h1>
+          <h1 className="mt-3 font-serif text-4xl font-semibold sm:text-5xl">Buy class package</h1>
           <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-[#c5c3df]">
             Pick the package that works for you. You’ll complete your secure payment with Stripe.
           </p>
@@ -118,23 +111,24 @@ function PaymentPage() {
             No class packages are available right now. Please check back soon.
           </p>
         ) : (
-          <div className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3">
+          <div className={packages.length === 1 ? 'mx-auto mt-12 flex max-w-md justify-center' : 'mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3'}>
             {packages.map((packageItem) => {
               const isSelected = selectedPackageId === packageItem.package_id
+              const isSinglePackage = packages.length === 1
 
               return (
                 <article
                   key={packageItem.package_id}
-                  className="flex flex-col rounded-2xl border border-[#45436a] bg-[#22213f] p-6 shadow-[0_20px_50px_#09091440] transition hover:-translate-y-1 hover:border-[#7774bd] sm:p-7"
+                  className={isSinglePackage
+                    ? 'flex w-full flex-col items-center rounded-2xl border border-[#45436a] bg-[#22213f] p-6 text-center shadow-[0_20px_50px_#09091440] transition hover:-translate-y-1 hover:border-[#7774bd] sm:p-7'
+                    : 'flex flex-col items-center rounded-2xl border border-[#45436a] bg-[#22213f] p-6 text-center shadow-[0_20px_50px_#09091440] transition hover:-translate-y-1 hover:border-[#7774bd] sm:p-7'}
                 >
-                  <div>
+                  <div className="flex w-full flex-1 flex-col items-center text-center">
                     <p className="text-sm font-semibold text-[#c5c3df]">{packageItem.name}</p>
-                    <p className="mt-5 flex items-baseline gap-2">
+                    <p className="mt-5 flex items-baseline justify-center gap-2">
                       <span className="font-serif text-4xl font-semibold">{packageItem.class_count}</span>
                       <span className="text-sm text-[#aaa8d0]">classes</span>
                     </p>
-                    <p className="mt-5 text-3xl font-semibold">{formatPrice(packageItem.price, packageItem.currency)}</p>
-                    <p className="mt-2 text-sm text-[#aaa8d0]">One-time payment</p>
                   </div>
                   <button
                     type="button"
@@ -149,7 +143,7 @@ function PaymentPage() {
                         <span role="status">Preparing checkout...</span>
                       </>
                     ) : (
-                      <>Choose package <span aria-hidden="true">→</span></>
+                      <>Buy package <span aria-hidden="true">→</span></>
                     )}
                   </button>
                 </article>
@@ -159,7 +153,7 @@ function PaymentPage() {
         )}
 
         <p className="mt-8 text-center text-xs text-[#aaa8d0]">
-          Secure checkout powered by Stripe · Prices are shown in the currency listed
+          Secure checkout powered by Stripe
         </p>
       </section>
 

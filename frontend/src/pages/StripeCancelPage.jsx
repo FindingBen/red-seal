@@ -12,18 +12,12 @@ function StripeCancelPage() {
         <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-[#aaa8d0]">Payment update</p>
         <h1 className="mt-2 font-serif text-3xl font-semibold">Checkout cancelled</h1>
         <p className="mt-4 text-sm leading-6 text-[#c5c3df]">
-          Your payment wasn’t completed, and you haven’t been charged. You can return to the packages and try again whenever you’re ready.
+          Your payment wasn’t completed, and you haven’t been charged. You can head back to your dashboard and try again whenever you’re ready.
         </p>
-        <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <Link
-            to="/payment"
-            className="flex items-center justify-center rounded-lg bg-[#7774bd] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#8986d0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            Return to packages
-          </Link>
+        <div className="mt-8">
           <Link
             to="/dashboard"
-            className="flex items-center justify-center rounded-lg border border-white/15 px-5 py-3 text-sm font-semibold text-[#c5c3df] transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="flex items-center justify-center rounded-lg bg-[#7774bd] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#8986d0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Back to dashboard
           </Link>

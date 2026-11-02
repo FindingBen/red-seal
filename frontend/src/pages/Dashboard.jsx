@@ -5,6 +5,7 @@ import { getBookedClasses, getClasses } from '../service/class_api.js'
 import AccountMenu from '../components/AccountMenu.jsx'
 import InvitationModal from '../components/InvitationModal.jsx'
 import PaymentResultModal from '../components/PaymentResultModal.jsx'
+import { createCheckoutSession, getPackages } from '../service/payment_api.js'
 import { tokenService } from '../service/token/tokenService.js'
 import { formatTime, getScheduleErrorMessage, normalizeClasses, parseDurationMinutes } from '../dateFunctionality/dateFunctionality.js'
 import Lessons from './LessonsTimetable.jsx'
@@ -99,6 +100,8 @@ function Dashboard() {
   const [availableClasses, setAvailableClasses] = useState(null)
   const [walletError, setWalletError] = useState('')
   const [isLoadingWallet, setIsLoadingWallet] = useState(true)
+  const [isStartingCheckout, setIsStartingCheckout] = useState(false)
+  const [checkoutError, setCheckoutError] = useState('')
 
   useEffect(() => {
     let isActive = true
@@ -204,6 +207,51 @@ function Dashboard() {
     navigate(location.pathname, { replace: true, state: null })
   }
 
+  const closeCheckoutError = () => {
+    setCheckoutError('')
+  }
+
+  async function handleBuyClasses() {
+    setIsStartingCheckout(true)
+
+    try {
+      const response = await getPackages()
+      const packageList = Array.isArray(response)
+        ? response
+        : response?.results || response?.packages
+
+      if (!Array.isArray(packageList)) {
+        throw new Error('The package response has an unexpected format.')
+      }
+
+      const activePackage = packageList.find((packageItem) => packageItem.is_active !== false)
+      if (!activePackage) {
+        throw new Error('No class packages are available right now.')
+      }
+
+      const packageId = activePackage.package_id || activePackage.id
+      if (!packageId) {
+        throw new Error('This package is missing an ID, so checkout cannot be started.')
+      }
+
+      const checkout = await createCheckoutSession(packageId)
+      if (!checkout?.url) {
+        throw new Error('Checkout could not be started. Please try again.')
+      }
+
+      window.location.assign(checkout.url)
+    } catch (error) {
+      setCheckoutError(
+        error.response?.data?.detail
+          || error.response?.data?.message
+          || error.message
+          || 'Checkout could not be started. Please try again.',
+      )
+    } finally {
+      setIsStartingCheckout(false)
+    }
+  }
+
   async function saveStudentPrice(studentId, studentKey) {
     if (!studentId) {
       setStudentPriceError('This student does not have an account ID, so the price cannot be updated.')
@@ -271,12 +319,14 @@ function Dashboard() {
                 Lessons
               </button>
               <div className="flex items-center gap-1">
-                <Link
-                  to="/payment"
-                  className="rounded-md px-3 py-2 text-sm font-semibold text-[#77779f] transition hover:bg-[#f7f7ff] hover:text-[#292966] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99]"
+                <button
+                  type="button"
+                  onClick={handleBuyClasses}
+                  disabled={isStartingCheckout}
+                  className="rounded-md px-3 py-2 text-sm font-semibold text-[#77779f] transition hover:bg-[#f7f7ff] hover:text-[#292966] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99] disabled:cursor-wait disabled:opacity-70"
                 >
-                  Buy classes
-                </Link>
+                  {isStartingCheckout ? 'Preparing checkout…' : 'Buy classes'}
+                </button>
                 <span
                   title={walletError || (availableClasses === null ? undefined : `${availableClasses} classes available for booking`)}
                   aria-label={walletError
@@ -545,6 +595,16 @@ function Dashboard() {
         <PaymentResultModal
           result={{ type: location.state.paymentResult }}
           onClose={closePaymentResult}
+        />
+      )}
+      {checkoutError && (
+        <PaymentResultModal
+          result={{
+            type: 'error',
+            message: `Checkout could not be started: ${checkoutError} You have not been charged.`,
+            actionLabel: 'Back to dashboard',
+          }}
+          onClose={closeCheckoutError}
         />
       )}
       {isInvitationModalOpen && (
