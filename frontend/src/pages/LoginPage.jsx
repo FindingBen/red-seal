@@ -52,9 +52,12 @@ function LoginPage() {
     <main className="auth-layout grid min-h-screen">
       <section className="flex items-center justify-center bg-white px-6 py-12 sm:px-10 lg:px-16">
         <div className="auth-content w-full max-w-md">
-          <a href="#" className="mb-14 inline-flex items-center gap-3 no-underline sm:mb-20" aria-label="Lektion ubq home">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#292966] text-lg font-semibold text-white">l</span>
-            <span className="text-lg font-semibold tracking-wide text-[#292966]">Lektion ubq</span>
+          <a href="#" className="mb-14 inline-flex max-w-full no-underline sm:mb-20" aria-label="Lektion ubq home">
+            <img
+              src="/LektiLogo.jpg"
+              alt="Lektion ubq — tutor and student platform"
+              className="h-auto w-40 max-w-full object-contain sm:w-48"
+            />
           </a>
 
           <div className="mb-9">
@@ -132,7 +135,6 @@ function LoginPage() {
                 <span className="h-1 w-12 rounded-full bg-[#5c5c99]" />
               </div>
             </div>
-            <div className="absolute right-0 top-0 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/30 bg-white/15 text-3xl text-[#ccccff]">✳</div>
             <div className="absolute bottom-0 right-7 rounded-xl border border-white/25 bg-[#292966]/70 px-4 py-3 backdrop-blur-sm">
               <p className="text-xs uppercase tracking-widest text-[#ccccff]">Today</p>
               <p className="mt-1 text-sm font-medium">One lesson closer</p>
