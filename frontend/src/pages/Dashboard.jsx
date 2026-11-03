@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getMe, getStudents, getWallet, updateStudentPrice } from '../service/account_api.js'
-import { getBookedClasses, getClasses } from '../service/class_api.js'
+import { createNotebook, getBookedClasses, getClasses, getNotebook } from '../service/class_api.js'
 import AccountMenu from '../components/AccountMenu.jsx'
 import InvitationModal from '../components/InvitationModal.jsx'
 import PaymentResultModal from '../components/PaymentResultModal.jsx'
+import CreateNotebookModal from '../modal/CreateNotebookModal.jsx'
 import { createCheckoutSession, getPackages } from '../service/payment_api.js'
 import { tokenService } from '../service/token/tokenService.js'
 import { formatTime, getScheduleErrorMessage, normalizeClasses, parseDurationMinutes } from '../dateFunctionality/dateFunctionality.js'
@@ -41,6 +42,19 @@ function normalizeStudents(response) {
   if (Array.isArray(response?.students)) return response.students
   if (Array.isArray(response?.accounts)) return response.accounts
   return []
+}
+
+function normalizeNotebooks(response) {
+  if (Array.isArray(response)) return response
+  if (Array.isArray(response?.results)) return response.results
+  if (Array.isArray(response?.notebooks)) return response.notebooks
+  throw new Error('The notebook response has an unexpected format.')
+}
+
+function getNotebookStudentId(notebook) {
+  const student = notebook?.student ?? notebook?.student_id
+  if (typeof student === 'string') return student
+  return student?.account_id || student?.id || student?.student_id
 }
 
 function getStudentName(student, index) {
@@ -89,8 +103,15 @@ function Dashboard() {
   const [classesError, setClassesError] = useState('')
   const [isLoadingClasses, setIsLoadingClasses] = useState(true)
   const [students, setStudents] = useState([])
+  const [notebooks, setNotebooks] = useState([])
   const [studentsError, setStudentsError] = useState('')
+  const [notebooksError, setNotebooksError] = useState('')
+  const [studentNotebook, setStudentNotebook] = useState(null)
+  const [isLoadingNotebooks, setIsLoadingNotebooks] = useState(true)
+  const [currentAccountId, setCurrentAccountId] = useState(null)
   const [isLoadingStudents, setIsLoadingStudents] = useState(true)
+  const [selectedNotebookStudent, setSelectedNotebookStudent] = useState(null)
+  const [tutorId, setTutorId] = useState(null)
   const [editingStudentKey, setEditingStudentKey] = useState(null)
   const [studentPriceDraft, setStudentPriceDraft] = useState('')
   const [studentPriceError, setStudentPriceError] = useState('')
@@ -116,12 +137,16 @@ function Dashboard() {
         if (isActive) {
           setIsLoadingClasses(false)
           setIsLoadingStudents(false)
+          setIsLoadingNotebooks(false)
         }
         return
       }
 
       const isCurrentUserTutor = account.user_type === 'tutor'
+      const accountId = account.id || account.account_id
       if (isActive) setIsTutor(isCurrentUserTutor)
+      if (isActive && isCurrentUserTutor) setTutorId(account.id || account.account_id)
+      if (isActive) setCurrentAccountId(accountId)
 
       const loadClasses = (isCurrentUserTutor ? getBookedClasses() : getClasses())
         .then((response) => {
@@ -153,7 +178,25 @@ function Dashboard() {
           if (isActive) setIsLoadingStudents(false)
         })
 
-      await Promise.all([loadClasses, loadStudents])
+      const loadNotebooks = getNotebook()
+        .then((response) => {
+          const userNotebooks = normalizeNotebooks(response)
+          if (!isActive) return
+          setNotebooks(userNotebooks)
+          if (!isCurrentUserTutor) {
+            setStudentNotebook(
+              userNotebooks.find((notebook) => getNotebookStudentId(notebook) === accountId) || null,
+            )
+          }
+        })
+        .catch((error) => {
+          if (isActive) setNotebooksError(getScheduleErrorMessage(error))
+        })
+        .finally(() => {
+          if (isActive) setIsLoadingNotebooks(false)
+        })
+
+      await Promise.all([loadClasses, loadStudents, loadNotebooks])
     }
 
     loadDashboardClasses()
@@ -251,6 +294,20 @@ function Dashboard() {
       setIsStartingCheckout(false)
     }
   }
+
+
+  function handleNotebookCreated(notebook, studentId) {
+      const createdNotebook = {
+        ...(notebook && typeof notebook === 'object' ? notebook : {}),
+        student: getNotebookStudentId(notebook) || studentId,
+        tutor: notebook?.tutor || tutorId,
+      }
+
+      setNotebooks((currentNotebooks) => [
+        ...currentNotebooks.filter((item) => getNotebookStudentId(item) !== studentId),
+        createdNotebook,
+      ])
+    }
 
   async function saveStudentPrice(studentId, studentKey) {
     if (!studentId) {
@@ -386,11 +443,10 @@ function Dashboard() {
                   <ul className="space-y-3">
                     {visibleClasses.map((classItem) => (
                       <li key={classItem.class_id}>
-                        <Link
-                          to={`/class/${encodeURIComponent(classItem.class_id)}`}
-                          className="group flex items-center gap-4 rounded-xl border border-[#dadce0] bg-white px-4 py-4 shadow-sm transition duration-200 ease-out hover:-translate-y-1 hover:scale-[1.01] hover:border-[#a8c7fa] hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4285f4] sm:px-5"
+                        <article
+                          className="flex items-center gap-4 rounded-xl border border-[#dadce0] bg-white px-4 py-4 shadow-sm sm:px-5"
                         >
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#e8f0fe] text-[#4285f4] transition-colors group-hover:bg-[#d2e3fc]" aria-hidden="true">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#e8f0fe] text-[#4285f4]" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" className="h-6 w-6" stroke="currentColor" strokeWidth="1.7">
                               <path d="M6 3.75h8l4 4v12.5H6z" strokeLinejoin="round" />
                               <path d="M14 3.75v4h4M9 12h6M9 15.5h6" strokeLinecap="round" strokeLinejoin="round" />
@@ -403,10 +459,7 @@ function Dashboard() {
                           <span className="shrink-0 rounded-full bg-[#f1f3f4] px-3 py-1 text-xs font-medium text-[#5f6368]">
                             {formatClassDuration(classItem.duration)}
                           </span>
-                          <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5 shrink-0 text-[#9aa0a6] transition-transform group-hover:translate-x-1 group-hover:text-[#4285f4]">
-                            <path fillRule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5 5a.75.75 0 0 1 0 1.06l-5 5a.75.75 0 1 1-1.06-1.06L11.69 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
-                          </svg>
-                        </Link>
+                        </article>
                       </li>
                     ))}
                   </ul>
@@ -493,6 +546,7 @@ function Dashboard() {
                       const name = getStudentName(student, index)
                       const initials = getStudentInitials(name)
                       const studentId = student.account_id || student.id || student.student_id
+                      const hasNotebook = notebooks.some((notebook) => getNotebookStudentId(notebook) === studentId)
                       const avatarColors = [
                         'bg-[#e8f0fe] text-[#3159a8]',
                         'bg-[#f3e8ff] text-[#7139a5]',
@@ -579,15 +633,86 @@ function Dashboard() {
                                 </div>
                               )}
                             </div>
+                            {hasNotebook ? (
+                              <Link
+                                to={`/students/${encodeURIComponent(studentId)}/notebook`}
+                                aria-label={`Open notebook for ${name}`}
+                                title="Open notebook"
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#b8dec5] bg-[#eff8f1] text-[#27734a] transition hover:bg-[#e1f1e5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99]"
+                              >
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M5 4.75A1.75 1.75 0 0 1 6.75 3H20v17H6.75A1.75 1.75 0 0 0 5 21.75z" />
+                                  <path d="M5 4.75v17M9 7h7M9 11h7" />
+                                </svg>
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!studentId || !tutorId}
+                                onClick={() => setSelectedNotebookStudent({ id: studentId, name })}
+                                aria-label={`Create notebook for ${name}`}
+                                title="Create notebook"
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#dadaed] bg-white text-[#5c5c99] transition hover:border-[#5c5c99] hover:bg-[#eeeeff] hover:text-[#292966] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99] disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M5 4.75A1.75 1.75 0 0 1 6.75 3H20v17H6.75A1.75 1.75 0 0 0 5 21.75z" />
+                                  <path d="M5 4.75v17M9 7h7M9 11h7" />
+                                </svg>
+                              </button>
+                            )}
                           </div>
                         </li>
                       )
                     })}
                   </ul>
                 )}
+                {notebooksError && (
+                  <p role="alert" className="mt-3 text-sm text-red-700">Could not load notebooks: {notebooksError}</p>
+                )}
               </section>
             )}
           </div>
+          {!isTutor && (
+            <section className="mt-10" aria-labelledby="student-notebook-heading">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#5c5c99]">Your learning space</p>
+              <h2 id="student-notebook-heading" className="mt-1 font-serif text-2xl font-semibold text-[#292966]">Notebook</h2>
+              {isLoadingNotebooks ? (
+                <p role="status" className="mt-4 text-sm text-[#77779f]">Loading your notebook...</p>
+              ) : notebooksError ? (
+                <p role="alert" className="mt-4 text-sm text-red-700">Could not load your notebook: {notebooksError}</p>
+              ) : studentNotebook && currentAccountId ? (
+                <Link
+                  to={`/students/${encodeURIComponent(currentAccountId)}/notebook`}
+                  aria-label="Open your notebook"
+                  className="group mt-4 flex aspect-square w-52 flex-col rounded-xl border border-[#dadce0] bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-[#a8c7fa] hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4285f4]"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#e8f0fe] text-[#4285f4] transition-colors group-hover:bg-[#d2e3fc]" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M5 4.75A1.75 1.75 0 0 1 6.75 3H20v17H6.75A1.75 1.75 0 0 0 5 21.75z" />
+                      <path d="M5 4.75v17M9 7h7M9 11h7" />
+                    </svg>
+                  </span>
+                  <span className="mt-auto">
+                    <span className="block text-base font-semibold text-[#202124]">My notebook</span>
+                    <span className="mt-1 block text-sm text-[#5f6368]">Open your classes and notes</span>
+                  </span>
+                </Link>
+              ) : (
+                <div className="mt-4 flex aspect-square w-52 flex-col justify-between rounded-xl border border-dashed border-[#dadaed] bg-white p-5 text-left">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#f7f7ff] text-[#77779f]" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M5 4.75A1.75 1.75 0 0 1 6.75 3H20v17H6.75A1.75 1.75 0 0 0 5 21.75z" />
+                      <path d="M5 4.75v17M9 7h7M9 11h7" />
+                    </svg>
+                  </span>
+                  <span>
+                    <span className="block text-base font-semibold text-[#292966]">My notebook</span>
+                    <span className="mt-1 block text-sm text-[#77779f]">Your tutor will create your notebook.</span>
+                  </span>
+                </div>
+              )}
+            </section>
+          )}
           <div className="mt-8 border-t border-[#e4e4f5] pt-6 text-sm text-[#a3a3cc]">Your classroom is ready for what comes next.</div>
         </section>
       )}
@@ -609,6 +734,15 @@ function Dashboard() {
       )}
       {isInvitationModalOpen && (
         <InvitationModal onClose={() => setIsInvitationModalOpen(false)} />
+      )}
+      {selectedNotebookStudent && (
+        <CreateNotebookModal
+          student={selectedNotebookStudent}
+          studentId={selectedNotebookStudent.id}
+          tutorId={tutorId}
+          onClose={() => setSelectedNotebookStudent(null)}
+          onCreated={(notebook) => handleNotebookCreated(notebook, selectedNotebookStudent.id)}
+        />
       )}
     </main>
   )

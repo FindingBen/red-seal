@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Class from './pages/Class.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import StudentPage from './pages/StudentPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegistrationPage from './pages/RegistrationPage.jsx'
 import LessonsTimetable from './pages/LessonsTimetable.jsx'
@@ -56,6 +57,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/students/:studentId/notebook"
+            element={
+              <ProtectedRoute>
+                <StudentPage />
               </ProtectedRoute>
             }
           />

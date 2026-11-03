@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getClassById, getClassContent, updateClassContent } from '../service/class_api.js'
+import {
+  getClassById,
+  getClassContent,
+  removeBlockedClassContent,
+  updateClassContent,
+} from '../service/class_api.js'
 import { formatTime, getScheduleErrorMessage, parseDurationMinutes } from '../dateFunctionality/dateFunctionality.js'
 
 function getNotesFromResponse(response) {
@@ -9,7 +14,7 @@ function getNotesFromResponse(response) {
   if (!Array.isArray(notes) || !notes.every((note) => typeof note === 'string')) {
     throw new Error('The saved class notes have an unexpected format.')
   }
-  return notes
+  return notes.map(removeBlockedClassContent)
 }
 
 function DocumentIcon({ className = 'h-6 w-6' }) {
