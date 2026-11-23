@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getMe, getStudents, getWallet, updateStudentPrice } from '../service/account_api.js'
+import { activateStudent, getMe, getStudents, getWallet, updateStudentPrice } from '../service/account_api.js'
 import { createNotebook, getBookedClasses, getClasses, getNotebook } from '../service/class_api.js'
 import AccountMenu from '../components/AccountMenu.jsx'
 import InvitationModal from '../components/InvitationModal.jsx'
 import PaymentResultModal from '../components/PaymentResultModal.jsx'
+import StudentActivationModal from '../components/StudentActivationModal.jsx'
 import CreateNotebookModal from '../modal/CreateNotebookModal.jsx'
 import { createCheckoutSession, getPackages } from '../service/payment_api.js'
 import { tokenService } from '../service/token/tokenService.js'
@@ -116,6 +117,9 @@ function Dashboard() {
   const [studentPriceDraft, setStudentPriceDraft] = useState('')
   const [studentPriceError, setStudentPriceError] = useState('')
   const [savingStudentKey, setSavingStudentKey] = useState(null)
+  const [studentToActivate, setStudentToActivate] = useState(null)
+  const [studentActivationError, setStudentActivationError] = useState('')
+  const [isActivatingStudent, setIsActivatingStudent] = useState(false)
   const [isInvitationModalOpen, setIsInvitationModalOpen] = useState(false)
   const [isTutor, setIsTutor] = useState(false)
   const [availableClasses, setAvailableClasses] = useState(null)
@@ -334,6 +338,28 @@ function Dashboard() {
       setStudentPriceError(getScheduleErrorMessage(error))
     } finally {
       setSavingStudentKey(null)
+    }
+  }
+
+  async function confirmStudentActivation() {
+    if (!studentToActivate?.id) {
+      setStudentActivationError('This student does not have an account ID, so the account cannot be activated.')
+      return
+    }
+
+    setStudentActivationError('')
+    setIsActivatingStudent(true)
+    try {
+      await activateStudent(studentToActivate.id)
+      setStudents((currentStudents) => currentStudents.map((student) => {
+        const id = student.account_id || student.id || student.student_id
+        return id === studentToActivate.id ? { ...student, is_active: true } : student
+      }))
+      setStudentToActivate(null)
+    } catch (error) {
+      setStudentActivationError(getScheduleErrorMessage(error))
+    } finally {
+      setIsActivatingStudent(false)
     }
   }
 
@@ -630,6 +656,19 @@ function Dashboard() {
                                   >
                                     Edit price
                                   </button>
+                                  {student.is_active !== true && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setStudentActivationError('')
+                                        setStudentToActivate({ id: studentId, name })
+                                      }}
+                                      aria-label={`Activate ${name}`}
+                                      className="text-xs font-semibold text-[#5c5c99] underline decoration-[#dadaed] underline-offset-2 transition hover:text-[#292966]"
+                                    >
+                                      Activate
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -734,6 +773,17 @@ function Dashboard() {
       )}
       {isInvitationModalOpen && (
         <InvitationModal onClose={() => setIsInvitationModalOpen(false)} />
+      )}
+      {studentToActivate && (
+        <StudentActivationModal
+          studentName={studentToActivate.name}
+          error={studentActivationError}
+          isActivating={isActivatingStudent}
+          onClose={() => {
+            if (!isActivatingStudent) setStudentToActivate(null)
+          }}
+          onConfirm={confirmStudentActivation}
+        />
       )}
       {selectedNotebookStudent && (
         <CreateNotebookModal

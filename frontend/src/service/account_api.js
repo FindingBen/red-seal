@@ -5,6 +5,7 @@ const CLASSES    = '/api/accounts/tutors/'
 const ME = '/api/accounts/me/'
 const WALLET = '/api/accounts/wallet/'
 const STUDENTS = '/api/accounts/students/'
+const ACTIVATE_STUDENT = '/api/accounts/students/activate/'
 const INVATATION = '/api/accounts/invitations/'
 const REGISTERATION = '/api/accounts/register/'
 
@@ -24,6 +25,14 @@ export async function updateStudentPrice(studentId, pricePerClass){
         student_id: studentId,
         price_per_class: pricePerClass,
     })
+    return response.data
+}
+
+export async function activateStudent(studentId){
+    const response = await axiosInstance.post(ACTIVATE_STUDENT, {
+        student_id: studentId
+    })
+
     return response.data
 }
 
