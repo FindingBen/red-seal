@@ -10,8 +10,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@hocuspocus/provider": "4.9.0",
     "@syncfusion/ej2-material-theme": "^35.1.43",
     "@syncfusion/ej2-react-richtexteditor": "^35.1.43",
+    "@tiptap/extension-collaboration": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
     "axios": "^1.20.0",
     "dayjs": "^1.11.23",
     "jwt-decode": "^4.0.0",

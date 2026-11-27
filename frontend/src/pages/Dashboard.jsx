@@ -117,9 +117,9 @@ function Dashboard() {
   const [studentPriceDraft, setStudentPriceDraft] = useState('')
   const [studentPriceError, setStudentPriceError] = useState('')
   const [savingStudentKey, setSavingStudentKey] = useState(null)
-  const [studentToActivate, setStudentToActivate] = useState(null)
-  const [studentActivationError, setStudentActivationError] = useState('')
-  const [isActivatingStudent, setIsActivatingStudent] = useState(false)
+  const [studentStatusChange, setStudentStatusChange] = useState(null)
+  const [studentStatusError, setStudentStatusError] = useState('')
+  const [isUpdatingStudentStatus, setIsUpdatingStudentStatus] = useState(false)
   const [isInvitationModalOpen, setIsInvitationModalOpen] = useState(false)
   const [isTutor, setIsTutor] = useState(false)
   const [availableClasses, setAvailableClasses] = useState(null)
@@ -341,25 +341,26 @@ function Dashboard() {
     }
   }
 
-  async function confirmStudentActivation() {
-    if (!studentToActivate?.id) {
-      setStudentActivationError('This student does not have an account ID, so the account cannot be activated.')
+  async function confirmStudentStatusChange() {
+    if (!studentStatusChange?.id) {
+      setStudentStatusError('This student does not have an account ID, so the account status cannot be updated.')
       return
     }
 
-    setStudentActivationError('')
-    setIsActivatingStudent(true)
+    const isActive = !studentStatusChange.isActive
+    setStudentStatusError('')
+    setIsUpdatingStudentStatus(true)
     try {
-      await activateStudent(studentToActivate.id)
+      await activateStudent(studentStatusChange.id, isActive)
       setStudents((currentStudents) => currentStudents.map((student) => {
         const id = student.account_id || student.id || student.student_id
-        return id === studentToActivate.id ? { ...student, is_active: true } : student
+        return id === studentStatusChange.id ? { ...student, is_active: isActive } : student
       }))
-      setStudentToActivate(null)
+      setStudentStatusChange(null)
     } catch (error) {
-      setStudentActivationError(getScheduleErrorMessage(error))
+      setStudentStatusError(getScheduleErrorMessage(error))
     } finally {
-      setIsActivatingStudent(false)
+      setIsUpdatingStudentStatus(false)
     }
   }
 
@@ -439,7 +440,7 @@ function Dashboard() {
       </header>
 
       {activePage === 'lessons' ? (
-        <Lessons />
+        <Lessons onBuyClasses={handleBuyClasses} isStartingCheckout={isStartingCheckout} />
       ) : (
         <section className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#5c5c99]">Your learning space</p>
@@ -656,19 +657,17 @@ function Dashboard() {
                                   >
                                     Edit price
                                   </button>
-                                  {student.is_active !== true && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setStudentActivationError('')
-                                        setStudentToActivate({ id: studentId, name })
-                                      }}
-                                      aria-label={`Activate ${name}`}
-                                      className="text-xs font-semibold text-[#5c5c99] underline decoration-[#dadaed] underline-offset-2 transition hover:text-[#292966]"
-                                    >
-                                      Activate
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setStudentStatusError('')
+                                      setStudentStatusChange({ id: studentId, name, isActive: student.is_active === true })
+                                    }}
+                                    aria-label={`${student.is_active === true ? 'Deactivate' : 'Activate'} ${name}`}
+                                    className="text-xs font-semibold text-[#5c5c99] underline decoration-[#dadaed] underline-offset-2 transition hover:text-[#292966]"
+                                  >
+                                    {student.is_active === true ? 'Deactivate' : 'Activate'}
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -774,15 +773,16 @@ function Dashboard() {
       {isInvitationModalOpen && (
         <InvitationModal onClose={() => setIsInvitationModalOpen(false)} />
       )}
-      {studentToActivate && (
+      {studentStatusChange && (
         <StudentActivationModal
-          studentName={studentToActivate.name}
-          error={studentActivationError}
-          isActivating={isActivatingStudent}
+          studentName={studentStatusChange.name}
+          isActive={studentStatusChange.isActive}
+          error={studentStatusError}
+          isUpdating={isUpdatingStudentStatus}
           onClose={() => {
-            if (!isActivatingStudent) setStudentToActivate(null)
+            if (!isUpdatingStudentStatus) setStudentStatusChange(null)
           }}
-          onConfirm={confirmStudentActivation}
+          onConfirm={confirmStudentStatusChange}
         />
       )}
       {selectedNotebookStudent && (

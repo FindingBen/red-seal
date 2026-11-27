@@ -28,9 +28,10 @@ export async function updateStudentPrice(studentId, pricePerClass){
     return response.data
 }
 
-export async function activateStudent(studentId){
+export async function activateStudent(studentId,data){
     const response = await axiosInstance.post(ACTIVATE_STUDENT, {
-        student_id: studentId
+        student_id: studentId,
+        is_active: data
     })
 
     return response.data

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import AvailabilityModal from '../components/AvailabilityModal.jsx'
 import ScheduleClassModal from '../modal/ScheduleClassModal.jsx'
-import { getMe } from '../service/account_api.js'
+import { getMe, getWallet } from '../service/account_api.js'
 import { getClasses } from '../service/class_api.js'
 import { createSchedule, createAvailability, getAvailability, getBookedSessions } from '../service/schedule_api.js'
 import { tokenService } from '../service/token/tokenService.js'
@@ -23,7 +23,7 @@ import {
   WEEKDAYS,
 } from '../dateFunctionality/dateFunctionality.js'
 
-function LessonsTimetable() {
+function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
   const [classes, setClasses] = useState([])
   const [classesError, setClassesError] = useState('')
   const [bookedSessions, setBookedSessions] = useState([])
@@ -31,6 +31,9 @@ function LessonsTimetable() {
   const [currentAccountId, setCurrentAccountId] = useState(null)
   const [accountError, setAccountError] = useState('')
   const [isLoadingAccount, setIsLoadingAccount] = useState(true)
+  const [availableClassCredits, setAvailableClassCredits] = useState(null)
+  const [classCreditsError, setClassCreditsError] = useState('')
+  const [isLoadingClassCredits, setIsLoadingClassCredits] = useState(true)
   const [availability, setAvailability] = useState([])
   const [availabilityLoadError, setAvailabilityLoadError] = useState('')
   const [weekStart, setWeekStart] = useState(() => getStartOfWeek(new Date()))
@@ -61,6 +64,37 @@ function LessonsTimetable() {
       .finally(() => {
         if (isActive) setIsLoadingAccount(false)
       })
+
+    if (!isTutor) {
+      getWallet()
+        .then((wallet) => {
+          if (wallet?.available === undefined || wallet.available === null || wallet.available === '') {
+            throw new Error('The wallet response is missing the available balance.')
+          }
+
+          const available = Number(wallet.available)
+          if (!Number.isFinite(available) || available < 0) {
+            throw new Error('The wallet response has an invalid available balance.')
+          }
+
+          if (isActive) setAvailableClassCredits(available)
+        })
+        .catch((error) => {
+          if (isActive) {
+            setClassCreditsError(
+              error.response?.data?.detail
+                || error.response?.data?.message
+                || error.message
+                || 'Could not load your class balance.',
+            )
+          }
+        })
+        .finally(() => {
+          if (isActive) setIsLoadingClassCredits(false)
+        })
+    } else {
+      setIsLoadingClassCredits(false)
+    }
 
     getClasses()
       .then((response) => {
@@ -119,6 +153,15 @@ function LessonsTimetable() {
 
   async function scheduleClass(data) {
     setScheduleError('')
+    if (isLoadingClassCredits || classCreditsError || availableClassCredits === null || availableClassCredits <= 0) {
+      setScheduleError(
+        classCreditsError
+          ? 'Your class balance could not be verified. Please try again before booking.'
+          : 'You have no class credits. Please buy classes before booking.',
+      )
+      return
+    }
+
     setIsScheduling(true)
 
     try {
@@ -144,14 +187,14 @@ function LessonsTimetable() {
     }
   }
 
-  async function saveAvailability({ dates, startTime, duration, scheduleName, isAvailable }) {
+  async function saveAvailability({ availabilityEntries, scheduleName, isAvailable }) {
     setAvailabilityError('')
     setIsCreatingAvailability(true)
 
     const failedDates = []
 
     try {
-      for (const date of dates) {
+      for (const { date, startTime, duration } of availabilityEntries) {
         try {
           await createAvailability({
             schedule_name: scheduleName.trim(),
@@ -164,7 +207,7 @@ function LessonsTimetable() {
         }
       }
 
-      const savedCount = dates.length - failedDates.length
+      const savedCount = availabilityEntries.length - failedDates.length
       if (savedCount > 0) {
         const status = isAvailable ? 'available' : 'unavailable'
         setConfirmation(`${savedCount} ${status} date${savedCount === 1 ? '' : 's'} saved.`)
@@ -212,12 +255,33 @@ function LessonsTimetable() {
               setScheduleError('')
               setIsScheduleModalOpen(true)
             }}
-            className="rounded-md bg-[#292966] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5c5c99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99]"
+            disabled={isLoadingClassCredits || Boolean(classCreditsError) || availableClassCredits === null || availableClassCredits <= 0}
+            className="rounded-md bg-[#292966] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5c5c99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Schedule class
           </button>
         )}
       </div>
+
+      {!isTutor && availableClassCredits === 0 && !classCreditsError && (
+        <p role="alert" className="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+          You have no class credits. Please{' '}
+          <button
+            type="button"
+            onClick={onBuyClasses}
+            disabled={isStartingCheckout}
+            className="font-bold underline underline-offset-2 hover:text-red-950 disabled:cursor-wait disabled:opacity-70"
+          >
+            {isStartingCheckout ? 'Preparing checkout…' : 'buy classes'}
+          </button>{' '}
+          before booking a lesson.
+        </p>
+      )}
+      {!isTutor && classCreditsError && (
+        <p role="alert" className="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+          Your class balance could not be checked, so booking is disabled. Please try again later.
+        </p>
+      )}
 
       <div className="overflow-hidden rounded-lg border border-[#e4e4f5] bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e4e4f5] px-4 py-4 sm:px-6">
