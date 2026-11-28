@@ -11,6 +11,7 @@ import {
 } from '@syncfusion/ej2-react-richtexteditor'
 import '@syncfusion/ej2-material-theme/styles/rich-text-editor/index.css'
 import CollaborativeNotePage from './CollaborativeNotePage.jsx'
+import ClassNameEditor from './ClassNameEditor.jsx'
 import { createClassHocuspocusProvider } from '../service/hocuspocus.js'
 import {
   getClassById,
@@ -52,7 +53,7 @@ function hasSavedContent(notes) {
   })
 }
 
-function NotebookClassContent({ classItem: selectedClass }) {
+function NotebookClassContent({ classItem: selectedClass, isTutor, onClassUpdated }) {
   const classId = selectedClass.class_id
   const [classItem, setClassItem] = useState(selectedClass)
   const [notes, setNotes] = useState([])
@@ -89,7 +90,7 @@ function NotebookClassContent({ classItem: selectedClass }) {
     return () => {
       isActive = false
     }
-  }, [classId, selectedClass])
+  }, [classId])
 
   useEffect(() => {
     if (isLoading || error || hasLegacyNotes) return undefined
@@ -197,11 +198,21 @@ function NotebookClassContent({ classItem: selectedClass }) {
       ) : (
         <>
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-[#e8eaed] pb-5">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#5f6368]">Class notes</p>
-              <h2 className="mt-2 text-2xl font-semibold text-[#202124]">
-                {classItem.class_name || 'Scheduled class'}
-              </h2>
+              <div className="mt-2 flex items-center gap-1">
+                <h2 className="min-w-0 break-words text-2xl font-semibold text-[#202124]">
+                  {classItem.class_name || 'Scheduled class'}
+                </h2>
+                <ClassNameEditor
+                  classItem={classItem}
+                  isTutor={isTutor}
+                  onUpdated={(updatedClass) => {
+                    setClassItem(updatedClass)
+                    onClassUpdated(updatedClass)
+                  }}
+                />
+              </div>
             </div>
             {hasLegacyNotes ? (
               <button

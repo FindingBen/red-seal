@@ -1,3 +1,5 @@
+import ClassNameEditor from './ClassNameEditor.jsx'
+
 function formatClassDate(dateValue) {
   if (!dateValue) return ''
   const date = new Date(dateValue)
@@ -10,7 +12,15 @@ function formatClassDate(dateValue) {
   })
 }
 
-function NotebookClassList({ classes, error, isLoading, selectedClassId, onSelectClass }) {
+function NotebookClassList({
+  classes,
+  error,
+  isLoading,
+  selectedClassId,
+  isTutor,
+  onSelectClass,
+  onClassUpdated,
+}) {
   return (
     <aside className="w-full shrink-0 rounded-lg border border-[#dadce0] bg-white p-3 lg:w-64" aria-labelledby="notebook-classes-title">
       <h2 id="notebook-classes-title" className="px-2 py-2 text-sm font-semibold text-[#202124]">Classes</h2>
@@ -27,12 +37,12 @@ function NotebookClassList({ classes, error, isLoading, selectedClassId, onSelec
             if (!classId) return null
 
             return (
-              <li key={classId}>
+              <li key={classId} className="flex items-start gap-1">
                 <button
                   type="button"
                   onClick={() => onSelectClass(classItem)}
                   aria-current={selectedClassId === classId ? 'page' : undefined}
-                  className={`block w-full rounded-md px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99] ${
+                  className={`block min-w-0 flex-1 rounded-md px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c5c99] ${
                     selectedClassId === classId ? 'bg-[#e8f0fe]' : 'hover:bg-[#f1f3f4]'
                   }`}
                 >
@@ -45,6 +55,11 @@ function NotebookClassList({ classes, error, isLoading, selectedClassId, onSelec
                     </span>
                   )}
                 </button>
+                <ClassNameEditor
+                  classItem={classItem}
+                  isTutor={isTutor}
+                  onUpdated={onClassUpdated}
+                />
               </li>
             )
           })}

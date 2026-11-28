@@ -27,6 +27,7 @@ function StudentPage() {
   const [classesError, setClassesError] = useState('')
   const [isLoadingClasses, setIsLoadingClasses] = useState(true)
   const [selectedClass, setSelectedClass] = useState(null)
+  const [isTutor, setIsTutor] = useState(false)
 
   useEffect(() => {
     let isActive = true
@@ -52,6 +53,7 @@ function StudentPage() {
 
       try {
         const account = await getMe()
+        if (isActive) setIsTutor(account.user_type === 'tutor')
         if (account.user_type !== 'tutor' && (account.id || account.account_id) !== studentId) {
           throw new Error('You do not have access to this student notebook.')
         }
@@ -82,6 +84,15 @@ function StudentPage() {
     }
   }, [studentId])
 
+  function handleClassUpdated(updatedClass) {
+    setClasses((currentClasses) => currentClasses.map((classItem) => (
+      classItem.class_id === updatedClass.class_id ? updatedClass : classItem
+    )))
+    setSelectedClass((currentClass) => (
+      currentClass?.class_id === updatedClass.class_id ? updatedClass : currentClass
+    ))
+  }
+
   return (
     <main className="min-h-screen bg-[#f8f9fa] text-[#202124]">
       <header className="flex h-16 items-center gap-4 border-b border-[#dadce0] bg-white px-5 sm:px-8">
@@ -108,7 +119,9 @@ function StudentPage() {
           error={classesError}
           isLoading={isLoadingClasses}
           selectedClassId={selectedClass?.class_id}
+          isTutor={isTutor}
           onSelectClass={setSelectedClass}
+          onClassUpdated={handleClassUpdated}
         />
         {isLoading ? (
           <p role="status" className="flex-1 rounded-lg border border-[#dadce0] bg-white p-8 text-sm text-[#5f6368]">Loading notebook...</p>
@@ -118,7 +131,14 @@ function StudentPage() {
           </p>
         ) : (
           selectedClass
-            ? <NotebookClassContent key={selectedClass.class_id} classItem={selectedClass} />
+            ? (
+              <NotebookClassContent
+                key={selectedClass.class_id}
+                classItem={selectedClass}
+                isTutor={isTutor}
+                onClassUpdated={handleClassUpdated}
+              />
+            )
             : (
               <div className="min-h-[min(70vh,900px)] min-w-0 flex-1 border border-[#dadce0] bg-white px-8 py-12 shadow-[0_1px_3px_rgba(60,64,67,0.2)] sm:px-16 sm:py-16">
                 <p className="mb-8 text-xs font-medium uppercase tracking-[0.16em] text-[#5f6368]">Notebook</p>

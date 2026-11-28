@@ -6,6 +6,7 @@ import AccountMenu from '../components/AccountMenu.jsx'
 import InvitationModal from '../components/InvitationModal.jsx'
 import PaymentResultModal from '../components/PaymentResultModal.jsx'
 import StudentActivationModal from '../components/StudentActivationModal.jsx'
+import ClassNameEditor from '../components/ClassNameEditor.jsx'
 import CreateNotebookModal from '../modal/CreateNotebookModal.jsx'
 import { createCheckoutSession, getPackages } from '../service/payment_api.js'
 import { tokenService } from '../service/token/tokenService.js'
@@ -480,7 +481,18 @@ function Dashboard() {
                             </svg>
                           </span>
                           <div className="min-w-0 flex-1">
-                            <h3 className="truncate text-sm font-semibold text-[#202124]">{classItem.class_name || 'Scheduled class'}</h3>
+                            <div className="flex items-center gap-1">
+                              <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-[#202124]">{classItem.class_name || 'Scheduled class'}</h3>
+                              <ClassNameEditor
+                                classItem={classItem}
+                                isTutor={isTutor}
+                                onUpdated={(updatedClass) => {
+                                  setClasses((currentClasses) => currentClasses.map((currentClass) => (
+                                    currentClass.class_id === updatedClass.class_id ? updatedClass : currentClass
+                                  )))
+                                }}
+                              />
+                            </div>
                             <p className="mt-1 text-sm text-[#5f6368]">{formatClassDate(classItem.scheduled_date)}</p>
                           </div>
                           <span className="shrink-0 rounded-full bg-[#f1f3f4] px-3 py-1 text-xs font-medium text-[#5f6368]">

@@ -17,6 +17,19 @@ export async function createAvailability(data) {
   return response.data
 }
 
+export async function updateSchedule(scheduleId, data) {
+  if (scheduleId === undefined || scheduleId === null || scheduleId === '') {
+    throw new Error('A schedule ID is required to update this schedule.')
+  }
+
+  const response = await axiosInstance.patch(
+    `${TUTOR_SCHEUDLE}/${encodeURIComponent(scheduleId)}/`,
+    data,
+    { timeout: 30000 },
+  )
+  return response.data
+}
+
 export async function getAvailability() {
   const response = await axiosInstance.get(`${TUTOR_SCHEUDLE}/`, { timeout: 30000 })
   return response.data

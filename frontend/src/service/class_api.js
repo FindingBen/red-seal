@@ -26,6 +26,16 @@ export async function getClassById(classId) {
   return response.data
 }
 
+export async function updateClassName(classId, className) {
+  if (!classId) throw new Error('A class ID is required to rename this class.')
+
+  const response = await axiosInstance.patch(
+    `${CLASSES}${encodeURIComponent(classId)}/`,
+    { class_name: className },
+  )
+  return response.data
+}
+
 export async function getClassContent(classId) {
   const response = await axiosInstance.get(`${CLASSES}${encodeURIComponent(classId)}/content/`)
   return response.data

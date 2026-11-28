@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import DateTimePicker from '../components/DateTimePicker.jsx'
 import { getTutors } from '../service/account_api.js'
 
 function getLocalDateTime(date) {
@@ -43,7 +44,6 @@ function getTutorOptions(response) {
 
 function ScheduleClassModal({ error, isSubmitting, onClose, onSchedule }) {
   const dialogRef = useRef(null)
-  const dateInputRef = useRef(null)
   const tutorInputRef = useRef(null)
   const [tutors, setTutors] = useState([])
   const [tutorsError, setTutorsError] = useState('')
@@ -80,7 +80,7 @@ function ScheduleClassModal({ error, isSubmitting, onClose, onSchedule }) {
   }, [])
 
   function handleSchedule() {
-    if (!tutorInputRef.current?.reportValidity() || !dateInputRef.current?.reportValidity()) return
+    if (!tutorInputRef.current?.reportValidity()) return
 
     onSchedule({
       tutor: selectedTutor,
@@ -99,7 +99,7 @@ function ScheduleClassModal({ error, isSubmitting, onClose, onSchedule }) {
     <dialog
       ref={dialogRef}
       onCancel={handleCancel}
-      className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-lg border border-[#e4e4f5] bg-white p-0 text-[#292966] shadow-xl backdrop:bg-[#292966]/40"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-lg border border-[#e4e4f5] bg-white p-0 text-[#292966] shadow-xl backdrop:bg-[#292966]/40"
       aria-labelledby="schedule-class-title"
     >
       <div>
@@ -130,15 +130,11 @@ function ScheduleClassModal({ error, isSubmitting, onClose, onSchedule }) {
 
           <div>
             <label htmlFor="class-date" className="mb-2 block text-sm font-semibold">Date and time</label>
-            <input
-              ref={dateInputRef}
+            <DateTimePicker
               id="class-date"
-              type="datetime-local"
-              required
               min={minimumDateTime}
               value={dateOf}
-              onChange={(event) => setDateOf(event.target.value)}
-              className="w-full rounded-md border border-[#dadaed] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#5c5c99] focus:ring-2 focus:ring-[#ccccff]/50"
+              onChange={setDateOf}
             />
           </div>
 

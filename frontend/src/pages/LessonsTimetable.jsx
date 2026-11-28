@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react'
 import AvailabilityModal from '../components/AvailabilityModal.jsx'
+import ScheduleEditModal from '../components/ScheduleEditModal.jsx'
 import ScheduleClassModal from '../modal/ScheduleClassModal.jsx'
 import { getMe, getWallet } from '../service/account_api.js'
 import { getClasses } from '../service/class_api.js'
-import { createSchedule, createAvailability, getAvailability, getBookedSessions } from '../service/schedule_api.js'
+import {
+  createSchedule,
+  createAvailability,
+  getAvailability,
+  getBookedSessions,
+  updateSchedule,
+} from '../service/schedule_api.js'
 import { tokenService } from '../service/token/tokenService.js'
 import {
   formatDate,
@@ -55,6 +62,22 @@ function getClassOwnerId(classItem) {
     ?? classItem.student?.account_id
 }
 
+function getScheduleId(item) {
+  return item?.schedule_id ?? item?.availability_id
+}
+
+function isCancelled(item) {
+  return typeof item.status === 'string' && item.status.toLowerCase() === 'cancelled'
+}
+
+function EditIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M11.5 4.5 15.5 8.5M3.5 16.5l3.8-.8L16 7a2.1 2.1 0 0 0-3-3l-8.7 8.7-.8 3.8Z" />
+    </svg>
+  )
+}
+
 function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
   const [classes, setClasses] = useState([])
   const [classesError, setClassesError] = useState('')
@@ -78,6 +101,9 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false)
   const [isCreatingAvailability, setIsCreatingAvailability] = useState(false)
   const [availabilityError, setAvailabilityError] = useState('')
+  const [editingSchedule, setEditingSchedule] = useState(null)
+  const [scheduleUpdateError, setScheduleUpdateError] = useState('')
+  const [isUpdatingSchedule, setIsUpdatingSchedule] = useState(false)
   const weekDays = getWeekDays(weekStart)
   const selectedDateKey = getDateKey(selectedDate)
 
@@ -185,6 +211,93 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
   function selectDate(date) {
     setSelectedDate(date)
     setConfirmation('')
+  }
+
+  function getClassScheduleId(classId, ...records) {
+    if (classId === undefined || classId === null || classId === '') return undefined
+
+    const recordScheduleId = records
+      .map((record) => record?.schedule_id)
+      .find((scheduleId) => scheduleId !== undefined && scheduleId !== null && scheduleId !== '')
+    if (recordScheduleId !== undefined) return recordScheduleId
+
+    const matchingSchedule = availability.find((item) => hasSameAccountId(item.class_id, classId))
+    return getScheduleId(matchingSchedule)
+  }
+
+  function openScheduleEditor(schedule) {
+    setScheduleUpdateError('')
+    setEditingSchedule(schedule)
+  }
+
+  async function refreshCalendarData() {
+    const [classesResult, availabilityResult, bookingsResult] = await Promise.allSettled([
+      getClasses(),
+      getAvailability(),
+      getBookedSessions(),
+    ])
+
+    if (classesResult.status === 'fulfilled') {
+      setClasses(normalizeClasses(classesResult.value))
+      setClassesError('')
+    } else {
+      setClassesError(getScheduleErrorMessage(classesResult.reason))
+    }
+
+    if (availabilityResult.status === 'fulfilled') {
+      setAvailability(normalizeAvailability(availabilityResult.value))
+      setAvailabilityLoadError('')
+    } else {
+      setAvailabilityLoadError(getScheduleErrorMessage(availabilityResult.reason))
+    }
+
+    if (bookingsResult.status === 'fulfilled') {
+      setBookedSessions(normalizeBookedSessions(bookingsResult.value))
+      setBookedSessionsError('')
+    } else {
+      setBookedSessionsError(getScheduleErrorMessage(bookingsResult.reason))
+    }
+  }
+
+  async function saveScheduleEdit(data) {
+    if (!editingSchedule) return
+
+    setScheduleUpdateError('')
+    setIsUpdatingSchedule(true)
+    const payload = editingSchedule.type === 'class'
+      ? { class_id: editingSchedule.classId, ...data }
+      : data
+
+    try {
+      await updateSchedule(editingSchedule.scheduleId, payload)
+      setEditingSchedule(null)
+      setConfirmation(editingSchedule.type === 'class' ? 'Class rescheduled successfully.' : 'Availability updated.')
+      await refreshCalendarData()
+    } catch (error) {
+      setScheduleUpdateError(getScheduleErrorMessage(error))
+    } finally {
+      setIsUpdatingSchedule(false)
+    }
+  }
+
+  async function cancelScheduledClass() {
+    if (!editingSchedule || editingSchedule.type !== 'class') return
+
+    setScheduleUpdateError('')
+    setIsUpdatingSchedule(true)
+    try {
+      await updateSchedule(editingSchedule.scheduleId, {
+        class_id: editingSchedule.classId,
+        status: 'cancelled',
+      })
+      setEditingSchedule(null)
+      setConfirmation('Class cancelled.')
+      await refreshCalendarData()
+    } catch (error) {
+      setScheduleUpdateError(getScheduleErrorMessage(error))
+    } finally {
+      setIsUpdatingSchedule(false)
+    }
   }
 
   async function scheduleClass(data) {
@@ -396,11 +509,14 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                 const isSelectedDay = dateKey === selectedDateKey
                 const dayClasses = classes.filter((classItem) => {
                   const scheduledDate = new Date(classItem.scheduled_date)
-                  return !Number.isNaN(scheduledDate.getTime()) && getDateKey(scheduledDate) === dateKey
+                  return !isCancelled(classItem)
+                    && !Number.isNaN(scheduledDate.getTime())
+                    && getDateKey(scheduledDate) === dateKey
                 })
                 const dayBookedSessions = bookedSessions.filter((session) => {
                   const bookedDate = new Date(session.scheduled_date || session.date_of)
-                  return !Number.isNaN(bookedDate.getTime())
+                  return !isCancelled(session)
+                    && !Number.isNaN(bookedDate.getTime())
                     && getDateKey(bookedDate) === dateKey
                 })
                 const dayAvailability = availability.filter((item) => {
@@ -434,19 +550,35 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                       const isUnavailable = item.activity_type === 'unavailable'
                       const scheduleName = item.schedule_name || (isUnavailable ? 'Unavailable' : 'Tutor available')
                       const key = item.schedule_id || item.id || item.availability_id || `${item.date_of}-${scheduleName}`
+                      const scheduleId = getScheduleId(item)
+                      const canEdit = isTutor && scheduleId !== undefined && scheduleId !== null && scheduleId !== ''
 
                       return (
                         <div
                           key={key}
                           title={`${isUnavailable ? 'Unavailable' : 'Available'}: ${scheduleName}: ${formatTime(`${String(availabilityStart.getHours()).padStart(2, '0')}:${String(availabilityStart.getMinutes()).padStart(2, '0')}`)} – ${formatTime(`${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`)}`}
-                          className={`pointer-events-none absolute left-1 right-1 z-10 overflow-hidden rounded-md border px-1.5 py-0.5 text-[10px] leading-3 ${isUnavailable ? 'border-[#b91c1c] bg-[#fecaca] text-[#7f1d1d]' : 'border-[#91a8d8] bg-[#eef2fb] text-[#344a78]'}`}
+                          className={`${canEdit ? 'pointer-events-auto' : 'pointer-events-none'} absolute left-1 right-1 z-10 overflow-hidden rounded-md border px-1.5 py-0.5 text-[10px] leading-3 ${isUnavailable ? 'border-[#b91c1c] bg-[#fecaca] text-[#7f1d1d]' : 'border-[#91a8d8] bg-[#eef2fb] text-[#344a78]'}`}
                           style={{ top, height }}
                         >
-                          <span className="block truncate font-bold">{isUnavailable ? `Unavailable: ${scheduleName}` : scheduleName}</span>
+                          <span className={`block truncate font-bold ${canEdit ? 'pr-4' : ''}`}>{isUnavailable ? `Unavailable: ${scheduleName}` : scheduleName}</span>
                           {height >= 30 && (
                             <span className="block truncate">
                               {formatTime(`${String(availabilityStart.getHours()).padStart(2, '0')}:${String(availabilityStart.getMinutes()).padStart(2, '0')}`)} – {formatTime(`${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`)}
                             </span>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              aria-label={`Edit ${scheduleName} availability`}
+                              title="Edit availability"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                openScheduleEditor({ type: 'availability', scheduleId, item })
+                              }}
+                              className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded bg-white/80 text-[#292966] hover:bg-white focus-visible:outline-2 focus-visible:outline-[#292966]"
+                            >
+                              <EditIcon />
+                            </button>
                           )}
                         </div>
                       )
@@ -467,12 +599,22 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                       const startLabel = `${String(bookedStart.getHours()).padStart(2, '0')}:${String(bookedStart.getMinutes()).padStart(2, '0')}`
                       const endLabel = `${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`
                       const isOwnBooking = hasSameAccountId(session.student_account_id, currentAccountId)
-                      const relatedClass = session.class_id
-                        ? classes.find((classItem) => hasSameAccountId(classItem.class_id, session.class_id))
-                        : classes.find((classItem) => (
+                      const relatedClass = classes.find((classItem) => (
+                        session.class_id
+                        && classItem.class_id
+                        && hasSameAccountId(classItem.class_id, session.class_id)
+                      )) || classes.find((classItem) => (
                           new Date(classItem.scheduled_date).getTime() === bookedStart.getTime()
                           && parseDurationMinutes(classItem.duration) === durationMinutes
                         ))
+                      const classId = session.class_id ?? relatedClass?.class_id
+                      const scheduleId = getClassScheduleId(classId, session, relatedClass)
+                      const canEdit = isTutor
+                        && classId !== undefined
+                        && classId !== null
+                        && scheduleId !== undefined
+                        && scheduleId !== null
+                        && scheduleId !== ''
                       const bookingLabel = isTutor || isOwnBooking
                         ? session.class_name || relatedClass?.class_name || 'Scheduled class'
                         : 'Booked'
@@ -487,12 +629,36 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                           key={sessionKey}
                           title={`${bookingLabel}: ${formatTime(startLabel)} – ${formatTime(endLabel)}`}
                           aria-label={`${bookingLabel}, ${formatTime(startLabel)} to ${formatTime(endLabel)}`}
-                          className={`pointer-events-none absolute left-1 right-1 z-30 overflow-hidden rounded-md border px-1.5 py-0.5 text-[10px] leading-3 ${bookingColor}`}
+                          className={`${canEdit ? 'pointer-events-auto' : 'pointer-events-none'} absolute left-1 right-1 z-30 overflow-hidden rounded-md border px-1.5 py-0.5 text-[10px] leading-3 ${bookingColor}`}
                           style={{ top, height }}
                         >
-                          <span className="block truncate font-bold">{bookingLabel}</span>
+                          <span className={`block truncate font-bold ${canEdit ? 'pr-4' : ''}`}>{bookingLabel}</span>
                           {height >= 30 && (
                             <span className="block truncate">{formatTime(startLabel)} – {formatTime(endLabel)}</span>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              aria-label={`Edit ${bookingLabel}`}
+                              title="Edit booked class"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                openScheduleEditor({
+                                  type: 'class',
+                                  scheduleId,
+                                  classId,
+                                  item: {
+                                    ...session,
+                                    scheduled_date: session.scheduled_date || session.date_of,
+                                    class_name: bookingLabel,
+                                  },
+                                  label: bookingLabel,
+                                })
+                              }}
+                              className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded bg-white/80 text-[#292966] hover:bg-white focus-visible:outline-2 focus-visible:outline-[#292966]"
+                            >
+                              <EditIcon />
+                            </button>
                           )}
                         </div>
                       )
@@ -514,20 +680,56 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                         ? classItem.class_name || 'Scheduled class'
                         : 'Booked'
                       const classTimeLabel = `${formatTime(`${String(classStart.getHours()).padStart(2, '0')}:${String(classStart.getMinutes()).padStart(2, '0')}`)} – ${formatTime(`${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`)}`
+                      const hasBookedSession = dayBookedSessions.some((session) => {
+                        if (session.class_id && classItem.class_id) {
+                          return hasSameAccountId(session.class_id, classItem.class_id)
+                        }
+
+                        const sessionStart = new Date(session.scheduled_date || session.date_of)
+                        return sessionStart.getTime() === classStart.getTime()
+                          && parseDurationMinutes(session.duration) === durationMinutes
+                      })
+                      const scheduleId = getClassScheduleId(classItem.class_id, classItem)
+                      const canEdit = isTutor && !hasBookedSession
+                        && classItem.class_id !== undefined
+                        && classItem.class_id !== null
+                        && scheduleId !== undefined
+                        && scheduleId !== null
+                        && scheduleId !== ''
 
                       return (
                         <div
                           key={classKey}
                           title={`${classLabel}: ${classTimeLabel}`}
                           aria-label={`${classLabel}, ${classTimeLabel}`}
-                          className="pointer-events-none absolute left-1 right-1 z-20 overflow-hidden rounded-md border border-[#8bb9a7] bg-[#eef6f3] px-1.5 py-0.5 text-[10px] leading-3 text-[#245343]"
+                          className={`${canEdit ? 'pointer-events-auto' : 'pointer-events-none'} absolute left-1 right-1 z-20 overflow-hidden rounded-md border border-[#8bb9a7] bg-[#eef6f3] px-1.5 py-0.5 text-[10px] leading-3 text-[#245343]`}
                           style={{ top, height }}
                         >
-                          <span className="block truncate font-bold">{classLabel}</span>
+                          <span className={`block truncate font-bold ${canEdit ? 'pr-4' : ''}`}>{classLabel}</span>
                           {height >= 30 && (
                             <span className="block truncate">
                               {formatTime(`${String(classStart.getHours()).padStart(2, '0')}:${String(classStart.getMinutes()).padStart(2, '0')}`)} – {formatTime(`${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`)}
                             </span>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              aria-label={`Edit ${classLabel}`}
+                              title="Edit booked class"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                openScheduleEditor({
+                                  type: 'class',
+                                  scheduleId,
+                                  classId: classItem.class_id,
+                                  item: classItem,
+                                  label: classLabel,
+                                })
+                              }}
+                              className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded bg-white/80 text-[#292966] hover:bg-white focus-visible:outline-2 focus-visible:outline-[#292966]"
+                            >
+                              <EditIcon />
+                            </button>
                           )}
                         </div>
                       )
@@ -570,6 +772,17 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
           isSubmitting={isCreatingAvailability}
           onClose={() => setIsAvailabilityModalOpen(false)}
           onCreate={saveAvailability}
+        />
+      )}
+      {editingSchedule && (
+        <ScheduleEditModal
+          key={`${editingSchedule.type}-${editingSchedule.scheduleId}`}
+          schedule={editingSchedule}
+          error={scheduleUpdateError}
+          isSubmitting={isUpdatingSchedule}
+          onClose={() => setEditingSchedule(null)}
+          onSave={saveScheduleEdit}
+          onCancelClass={cancelScheduledClass}
         />
       )}
     </section>
