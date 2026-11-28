@@ -23,12 +23,45 @@ import {
   WEEKDAYS,
 } from '../dateFunctionality/dateFunctionality.js'
 
+function getProfileName(profile) {
+  if (!profile) return ''
+
+  const name = profile.full_name
+    || profile.name
+    || [profile.first_name, profile.last_name].filter(Boolean).join(' ')
+
+  return typeof name === 'string' ? name.trim() : ''
+}
+
+function getClassNameForUser(account, tokenUser) {
+  return getProfileName(account)
+    || getProfileName(tokenUser)
+    || account?.email?.trim()
+    || tokenUser?.email?.trim()
+    || ''
+}
+
+function hasSameAccountId(firstId, secondId) {
+  return firstId !== undefined
+    && firstId !== null
+    && secondId !== undefined
+    && secondId !== null
+    && String(firstId) === String(secondId)
+}
+
+function getClassOwnerId(classItem) {
+  return classItem.student_account_id
+    ?? classItem.account_id
+    ?? classItem.student?.account_id
+}
+
 function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
   const [classes, setClasses] = useState([])
   const [classesError, setClassesError] = useState('')
   const [bookedSessions, setBookedSessions] = useState([])
   const [bookedSessionsError, setBookedSessionsError] = useState('')
   const [currentAccountId, setCurrentAccountId] = useState(null)
+  const [currentAccount, setCurrentAccount] = useState(null)
   const [accountError, setAccountError] = useState('')
   const [isLoadingAccount, setIsLoadingAccount] = useState(true)
   const [availableClassCredits, setAvailableClassCredits] = useState(null)
@@ -56,7 +89,10 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
 
     getMe()
       .then((account) => {
-        if (isActive) setCurrentAccountId(account.id)
+        if (isActive) {
+          setCurrentAccount(account)
+          setCurrentAccountId(account.id)
+        }
       })
       .catch((error) => {
         if (isActive) setAccountError(getScheduleErrorMessage(error))
@@ -162,10 +198,20 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
       return
     }
 
+    const className = getClassNameForUser(currentAccount, user)
+    if (!className) {
+      setScheduleError('Your name or email could not be determined, so the class was not scheduled.')
+      return
+    }
+
     setIsScheduling(true)
 
     try {
-      await createSchedule({ ...data, account_id: user?.account_id })
+      await createSchedule({
+        ...data,
+        class_name: className,
+        account_id: user?.account_id ?? currentAccountId,
+      })
       setIsScheduleModalOpen(false)
       setConfirmation('Class scheduled successfully.')
       try {
@@ -420,8 +466,16 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                       const sessionKey = session.session_id || session.booking_id || session.id || `${bookedStart.toISOString()}-${session.duration}`
                       const startLabel = `${String(bookedStart.getHours()).padStart(2, '0')}:${String(bookedStart.getMinutes()).padStart(2, '0')}`
                       const endLabel = `${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`
-                      const isOwnBooking = session.student_account_id === currentAccountId
-                      const bookingLabel = isOwnBooking ? 'Your booking' : 'Booked'
+                      const isOwnBooking = hasSameAccountId(session.student_account_id, currentAccountId)
+                      const relatedClass = session.class_id
+                        ? classes.find((classItem) => hasSameAccountId(classItem.class_id, session.class_id))
+                        : classes.find((classItem) => (
+                          new Date(classItem.scheduled_date).getTime() === bookedStart.getTime()
+                          && parseDurationMinutes(classItem.duration) === durationMinutes
+                        ))
+                      const bookingLabel = isTutor || isOwnBooking
+                        ? session.class_name || relatedClass?.class_name || 'Scheduled class'
+                        : 'Booked'
                       const bookingColor = isLoadingAccount
                         ? 'border-[#dadaed] bg-[#f7f7ff] text-[#5c5c99]'
                         : isOwnBooking
@@ -456,15 +510,20 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                       const height = ((visibleEnd - visibleStart) / 15) * SLOT_HEIGHT
                       const endTime = new Date(classStart.getTime() + durationMinutes * 60000)
                       const classKey = classItem.class_id || `${classItem.scheduled_date}-${classItem.class_name}`
+                      const classLabel = isTutor || hasSameAccountId(getClassOwnerId(classItem), currentAccountId)
+                        ? classItem.class_name || 'Scheduled class'
+                        : 'Booked'
+                      const classTimeLabel = `${formatTime(`${String(classStart.getHours()).padStart(2, '0')}:${String(classStart.getMinutes()).padStart(2, '0')}`)} – ${formatTime(`${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`)}`
 
                       return (
                         <div
                           key={classKey}
-                          title={`${classItem.class_name || 'Scheduled class'}: ${formatTime(`${String(classStart.getHours()).padStart(2, '0')}:${String(classStart.getMinutes()).padStart(2, '0')}`)} – ${formatTime(`${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`)}`}
+                          title={`${classLabel}: ${classTimeLabel}`}
+                          aria-label={`${classLabel}, ${classTimeLabel}`}
                           className="pointer-events-none absolute left-1 right-1 z-20 overflow-hidden rounded-md border border-[#8bb9a7] bg-[#eef6f3] px-1.5 py-0.5 text-[10px] leading-3 text-[#245343]"
                           style={{ top, height }}
                         >
-                          <span className="block truncate font-bold">{classItem.class_name || 'Scheduled class'}</span>
+                          <span className="block truncate font-bold">{classLabel}</span>
                           {height >= 30 && (
                             <span className="block truncate">
                               {formatTime(`${String(classStart.getHours()).padStart(2, '0')}:${String(classStart.getMinutes()).padStart(2, '0')}`)} – {formatTime(`${String(endTime.getHours()).padStart(2, '0')}:${String(endTime.getMinutes()).padStart(2, '0')}`)}

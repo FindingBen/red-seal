@@ -62,6 +62,88 @@ input {
   background: #f7f7ff;
 }
 
+.collaborative-note-content h1,
+.collaborative-note-content h2,
+.collaborative-note-content h3 {
+  margin: 0.8em 0 0.45em;
+  color: #202124;
+  line-height: 1.25;
+}
+
+.collaborative-note-content h1 {
+  font-size: 1.875rem;
+  font-weight: 700;
+}
+
+.collaborative-note-content h2 {
+  font-size: 1.5rem;
+  font-weight: 650;
+}
+
+.collaborative-note-content h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.collaborative-note-content .tableWrapper {
+  width: 100%;
+  max-width: 100%;
+  margin: 1rem 0;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+}
+
+.collaborative-note-content table {
+  width: 100%;
+  min-width: 24rem;
+  border: 1px solid #9aa3b2;
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.collaborative-note-content th,
+.collaborative-note-content td {
+  position: relative;
+  height: 3rem;
+  min-width: 6rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid #9aa3b2;
+  background: #fff;
+  text-align: left;
+  vertical-align: top;
+}
+
+.collaborative-note-content th {
+  background: #eeeeff;
+  color: #292966;
+  font-weight: 600;
+}
+
+.collaborative-note-content th p,
+.collaborative-note-content td p {
+  min-height: 1.5rem;
+  margin: 0;
+}
+
+.collaborative-note-content .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  background: #a8c7fa55;
+  content: '';
+  pointer-events: none;
+}
+
+.collaborative-note-content .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: -2px;
+  width: 4px;
+  background: #1a73e8;
+  pointer-events: none;
+}
+
 .payment-shell {
   background:
     radial-gradient(ellipse at 50% 0%, #35335f 0%, transparent 52%),
