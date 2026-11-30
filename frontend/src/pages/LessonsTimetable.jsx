@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import AvailabilityModal from '../components/AvailabilityModal.jsx'
 import ScheduleEditModal from '../components/ScheduleEditModal.jsx'
 import ScheduleClassModal from '../modal/ScheduleClassModal.jsx'
+import TutorScheduleClassModal from '../modal/TutorScheduleClassModal.jsx'
 import { getMe, getWallet } from '../service/account_api.js'
 import { getClasses } from '../service/class_api.js'
 import {
   createSchedule,
+  createTutorBooking,
   createAvailability,
   getAvailability,
   getBookedSessions,
@@ -70,6 +72,11 @@ function isCancelled(item) {
   return typeof item.status === 'string' && item.status.toLowerCase() === 'cancelled'
 }
 
+function toLocalDateTimeInput(date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+  return localDate.toISOString().slice(0, 16)
+}
+
 function EditIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -96,6 +103,8 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [confirmation, setConfirmation] = useState('')
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false)
+  const [isTutorScheduleModalOpen, setIsTutorScheduleModalOpen] = useState(false)
+  const [tutorScheduleDateTime, setTutorScheduleDateTime] = useState('')
   const [isScheduling, setIsScheduling] = useState(false)
   const [scheduleError, setScheduleError] = useState('')
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false)
@@ -300,6 +309,36 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
     }
   }
 
+  async function scheduleClassForStudent(data) {
+    setScheduleError('')
+    setIsScheduling(true)
+
+    try {
+      await createTutorBooking({
+        student: data.student,
+        date_of: data.date_of,
+        duration: data.duration,
+      })
+      setIsTutorScheduleModalOpen(false)
+      setConfirmation('Class scheduled successfully.')
+      await refreshCalendarData()
+    } catch (error) {
+      setScheduleError(getScheduleErrorMessage(error))
+    } finally {
+      setIsScheduling(false)
+    }
+  }
+
+  function openTutorSchedule(date, time) {
+    const start = new Date(date)
+    const [hour] = time.split(':').map(Number)
+    start.setHours(hour, 0, 0, 0)
+    setTutorScheduleDateTime(toLocalDateTimeInput(start))
+    setScheduleError('')
+    setSelectedDate(date)
+    setIsTutorScheduleModalOpen(true)
+  }
+
   async function scheduleClass(data) {
     setScheduleError('')
     if (isLoadingClassCredits || classCreditsError || availableClassCredits === null || availableClassCredits <= 0) {
@@ -497,9 +536,9 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
 
             <div className="grid grid-cols-[68px_repeat(7,minmax(112px,1fr))]">
               <div className="sticky left-0 z-10 grid border-r border-[#e4e4f5] bg-white" style={{ gridTemplateRows: `repeat(${TIME_SLOTS.length}, ${SLOT_HEIGHT}px)` }}>
-                {TIME_SLOTS.map((time, index) => (
+                {TIME_SLOTS.map((time) => (
                   <div key={time} className="relative border-b border-[#eeeeF8] pr-2 text-right text-[11px] text-[#a3a3cc]">
-                    {index % 4 === 0 && <span className="absolute right-2 top-0 -translate-y-1/2 bg-white px-0.5">{formatTime(time)}</span>}
+                    <span className="absolute right-2 top-0 -translate-y-1/2 bg-white px-0.5">{formatTime(time)}</span>
                   </div>
                 ))}
               </div>
@@ -533,7 +572,18 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                     onClick={() => selectDate(date)}
                   >
                     {TIME_SLOTS.map((time, index) => (
-                      <div key={time} className="border-b border-[#eeeeF8]" style={{ gridRow: index + 1 }} />
+                      <button
+                        key={time}
+                        type="button"
+                        aria-label={`${isTutor ? 'Schedule a class' : 'Select'} ${WEEKDAYS[(date.getDay() + 6) % 7]} at ${formatTime(time)}`}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          if (isTutor) openTutorSchedule(date, time)
+                          else selectDate(date)
+                        }}
+                        className={`w-full border-b border-[#eeeeF8] text-left ${isTutor ? 'cursor-pointer transition-colors hover:bg-[#f1f1ff]/70 focus-visible:bg-[#f1f1ff]' : 'cursor-default'}`}
+                        style={{ gridRow: index + 1 }}
+                      />
                     ))}
 
                     {dayAvailability.map((item) => {
@@ -544,8 +594,8 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                       const visibleEnd = Math.min(startMinutes + durationMinutes, GRID_END_MINUTES)
                       if (visibleEnd <= visibleStart) return null
 
-                      const top = ((visibleStart - GRID_START_MINUTES) / 15) * SLOT_HEIGHT
-                      const height = ((visibleEnd - visibleStart) / 15) * SLOT_HEIGHT
+                      const top = ((visibleStart - GRID_START_MINUTES) / 60) * SLOT_HEIGHT
+                      const height = ((visibleEnd - visibleStart) / 60) * SLOT_HEIGHT
                       const endTime = new Date(availabilityStart.getTime() + durationMinutes * 60000)
                       const isUnavailable = item.activity_type === 'unavailable'
                       const scheduleName = item.schedule_name || (isUnavailable ? 'Unavailable' : 'Tutor available')
@@ -592,8 +642,8 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                       const visibleEnd = Math.min(startMinutes + durationMinutes, GRID_END_MINUTES)
                       if (visibleEnd <= visibleStart) return null
 
-                      const top = ((visibleStart - GRID_START_MINUTES) / 15) * SLOT_HEIGHT
-                      const height = ((visibleEnd - visibleStart) / 15) * SLOT_HEIGHT
+                      const top = ((visibleStart - GRID_START_MINUTES) / 60) * SLOT_HEIGHT
+                      const height = ((visibleEnd - visibleStart) / 60) * SLOT_HEIGHT
                       const endTime = new Date(bookedStart.getTime() + durationMinutes * 60000)
                       const sessionKey = session.session_id || session.booking_id || session.id || `${bookedStart.toISOString()}-${session.duration}`
                       const startLabel = `${String(bookedStart.getHours()).padStart(2, '0')}:${String(bookedStart.getMinutes()).padStart(2, '0')}`
@@ -672,8 +722,8 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
                       const visibleEnd = Math.min(startMinutes + durationMinutes, GRID_END_MINUTES)
                       if (visibleEnd <= visibleStart) return null
 
-                      const top = ((visibleStart - GRID_START_MINUTES) / 15) * SLOT_HEIGHT
-                      const height = ((visibleEnd - visibleStart) / 15) * SLOT_HEIGHT
+                      const top = ((visibleStart - GRID_START_MINUTES) / 60) * SLOT_HEIGHT
+                      const height = ((visibleEnd - visibleStart) / 60) * SLOT_HEIGHT
                       const endTime = new Date(classStart.getTime() + durationMinutes * 60000)
                       const classKey = classItem.class_id || `${classItem.scheduled_date}-${classItem.class_name}`
                       const classLabel = isTutor || hasSameAccountId(getClassOwnerId(classItem), currentAccountId)
@@ -764,6 +814,15 @@ function LessonsTimetable({ onBuyClasses, isStartingCheckout }) {
           isSubmitting={isScheduling}
           onClose={() => setIsScheduleModalOpen(false)}
           onSchedule={scheduleClass}
+        />
+      )}
+      {isTutorScheduleModalOpen && (
+        <TutorScheduleClassModal
+          error={scheduleError}
+          initialDateTime={tutorScheduleDateTime}
+          isSubmitting={isScheduling}
+          onClose={() => setIsTutorScheduleModalOpen(false)}
+          onSchedule={scheduleClassForStudent}
         />
       )}
       {isAvailabilityModalOpen && (

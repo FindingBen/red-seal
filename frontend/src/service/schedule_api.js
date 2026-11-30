@@ -3,12 +3,18 @@ import axiosInstance from '../service/axiosInstance'
 
 const SCHEDULE    = '/api/schedule/v1'
 const TUTOR_SCHEUDLE = '/api/schedule/tutor/v1'
+const TUTOR_BOOKING = '/api/schedule/tutor/book/'
 const BOOKED_SESSION = '/api/schedule/tutor/calendar/'
 
 
 
 export async function createSchedule(data) {
   const response = await axiosInstance.post(`${SCHEDULE}/`, data)
+  return response.data
+}
+
+export async function createTutorBooking(data) {
+  const response = await axiosInstance.post(TUTOR_BOOKING, data)
   return response.data
 }
 

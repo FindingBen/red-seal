@@ -1,10 +1,8 @@
-export const TIME_SLOTS = Array.from({ length: 56 }, (_, index) => {
-  const hour = 8 + Math.floor(index / 4)
-  const minute = String((index % 4) * 15).padStart(2, '0')
-  return `${String(hour).padStart(2, '0')}:${minute}`
-})
+export const TIME_SLOTS = Array.from({ length: 14 }, (_, index) => (
+  `${String(8 + index).padStart(2, '0')}:00`
+))
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-export const SLOT_HEIGHT = 18
+export const SLOT_HEIGHT = 64
 export const GRID_START_MINUTES = 8 * 60
 export const GRID_END_MINUTES = 22 * 60
 
